@@ -52,15 +52,26 @@ begin
   -- Sérialise les réservations simultanées du même client pour limiter les doublons.
   perform pg_advisory_xact_lock(hashtextextended(v_owner::text || ':' || v_phone_key, 0));
 
+  -- Crée la ligne vide uniquement si elle n'existe pas, puis verrouille la ligne du salon.
+  insert into public.barberreminder(user_id, data, updated_at)
+  values (
+    v_owner,
+    jsonb_build_object(
+      'shop', jsonb_build_object('n', v_shop_name, 'h', '', 'c', ''),
+      'services', v_services,
+      'clients', '[]'::jsonb,
+      'rdv', '[]'::jsonb,
+      'blocks', '[]'::jsonb
+    ),
+    now()
+  )
+  on conflict (user_id) do nothing;
+
   select coalesce(data, '{}'::jsonb)
     into v_data
   from public.barberreminder
   where user_id = v_owner
   for update;
-
-  if not found then
-    v_data := '{}'::jsonb;
-  end if;
 
   v_clients := case
     when jsonb_typeof(v_data->'clients') = 'array' then v_data->'clients'
@@ -68,11 +79,11 @@ begin
   end;
 
   -- Réutilise la fiche existante si le numéro correspond (espaces, +, tirets ignorés).
-  select c
+  select item.client
     into v_existing_client
-  from jsonb_array_elements(v_clients) as c
+  from jsonb_array_elements(v_clients) as item(client)
   where v_phone_key <> ''
-    and regexp_replace(coalesce(c->>'t', ''), '[^0-9]', '', 'g') = v_phone_key
+    and regexp_replace(coalesce(item.client->>'t', ''), '[^0-9]', '', 'g') = v_phone_key
   limit 1;
 
   if v_existing_client is not null then
@@ -114,43 +125,28 @@ begin
     'publicBookingId', new.id::text
   );
 
-  if not exists (select 1 from public.barberreminder where user_id = v_owner) then
-    insert into public.barberreminder(user_id, data, updated_at)
-    values (
-      v_owner,
-      jsonb_build_object(
-        'shop', jsonb_build_object('n', v_shop_name, 'h', '', 'c', ''),
-        'services', v_services,
-        'clients', case when v_existing_client is null then jsonb_build_array(v_client) else v_clients end,
-        'rdv', jsonb_build_array(v_rdv),
-        'blocks', '[]'::jsonb
-      ),
-      now()
-    );
-  else
-    v_rdv_array := case
-      when jsonb_typeof(v_data->'rdv') = 'array' then v_data->'rdv'
-      else '[]'::jsonb
-    end;
+  v_rdv_array := case
+    when jsonb_typeof(v_data->'rdv') = 'array' then v_data->'rdv'
+    else '[]'::jsonb
+  end;
 
-    update public.barberreminder
-    set data = jsonb_set(
-      jsonb_set(
-        v_data,
-        '{clients}',
-        case
-          when v_existing_client is not null then v_clients
-          else v_clients || jsonb_build_array(v_client)
-        end,
-        true
-      ),
-      '{rdv}',
-      v_rdv_array || jsonb_build_array(v_rdv),
+  update public.barberreminder
+  set data = jsonb_set(
+    jsonb_set(
+      v_data,
+      '{clients}',
+      case
+        when v_existing_client is not null then v_clients
+        else v_clients || jsonb_build_array(v_client)
+      end,
       true
     ),
-    updated_at = now()
-    where user_id = v_owner;
-  end if;
+    '{rdv}',
+    v_rdv_array || jsonb_build_array(v_rdv),
+    true
+  ),
+  updated_at = now()
+  where user_id = v_owner;
 
   return new;
 end;
