@@ -194,3 +194,61 @@ after update of status on public.salon_bookings
 for each row
 when (old.status is distinct from new.status)
 execute function public.sync_public_booking_status_to_agenda();
+
+
+-- Synchronise dans l'autre sens : si le barber change le statut d'un rendez-vous
+-- public depuis l'agenda BarberReminder, salon_bookings reçoit le même statut.
+-- pg_trigger_depth évite une boucle entre les deux déclencheurs.
+create or replace function public.sync_agenda_status_to_public_booking()
+returns trigger
+language plpgsql
+security definer
+set search_path=public
+as $$
+declare
+  v_item jsonb;
+  v_booking_id uuid;
+  v_status text;
+begin
+  if pg_trigger_depth()>1 then
+    return new;
+  end if;
+
+  for v_item in
+    select item
+    from jsonb_array_elements(
+      case when jsonb_typeof(new.data->'rdv')='array'
+        then new.data->'rdv' else '[]'::jsonb end
+    ) as rows(item)
+    where coalesce(item->>'publicBookingId','')<>''
+  loop
+    begin
+      v_booking_id := (v_item->>'publicBookingId')::uuid;
+    exception when invalid_text_representation then
+      continue;
+    end;
+
+    v_status := case v_item->>'st'
+      when 'confirmé' then 'confirmed'
+      when 'annulé' then 'cancelled'
+      when 'terminé' then 'completed'
+      when 'absent' then 'no_show'
+      else 'pending'
+    end;
+
+    update public.salon_bookings
+    set status=v_status
+    where id=v_booking_id
+      and status is distinct from v_status;
+  end loop;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_sync_agenda_status_to_public_booking on public.barberreminder;
+create trigger trg_sync_agenda_status_to_public_booking
+after update of data on public.barberreminder
+for each row
+when (new.data is distinct from old.data)
+execute function public.sync_agenda_status_to_public_booking();
