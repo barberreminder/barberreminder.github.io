@@ -89,18 +89,33 @@ async function refreshPublicSlots(){
   slot.innerHTML=slots.length?'<option value="">Choisir une heure</option>'+slots.map(x=>'<option value="'+esc(x.starts_at)+'">'+esc(x.label)+'</option>').join(''):'<option value="">Aucun créneau disponible</option>';
 }
 async function activatePublicBooking(){
-  if(!D.shop.n?.trim())return alertBox('Ajoutez d’abord le nom de votre salon.');
-  const {data:salonId,error}=await sb.rpc('ensure_my_salon',{p_name:D.shop.n.trim()});
-  if(error)throw error;
-  const {data:salon,error:readError}=await sb.from('salons').select('id,slug').eq('owner_id',sbUser).single();
-  if(readError)throw readError;
-  const {error:deleteError}=await sb.from('salon_services').delete().eq('salon_id',salon.id);
-  if(deleteError)throw deleteError;
-  const services=(D.services||[]).map(x=>({salon_id:salon.id,name:x.n,price:Number(x.p)||0,duration_minutes:Number(x.d)||30,active:true}));
-  if(services.length){const {error:insertError}=await sb.from('salon_services').insert(services);if(insertError)throw insertError}
-  const link=location.origin+location.pathname+'?reserver='+encodeURIComponent(salon.slug);
-  alertBox('Réservation publique activée ! Votre lien : '+link);
-  const target=$('#public-link');if(target)target.innerHTML='<a href="'+esc(link)+'" target="_blank" rel="noopener">'+esc(link)+'</a>';
+  const target=$('#public-link'),button=$('[data-a="public-setup"]');
+  const status=t=>{if(target)target.textContent=t;};
+  if(!sbUser){status('Connectez-vous à votre compte pour activer les réservations.');return}
+  if(!D?.shop?.n?.trim()){status('Ajoutez d’abord le nom de votre salon dans les réglages.');return}
+  if(!Array.isArray(D.services)||!D.services.length){status('Ajoutez au moins une prestation avant de continuer.');return}
+  if(button){button.disabled=true;button.textContent='Activation en cours…'}
+  status('Connexion à votre salon…');
+  try{
+    const {error}=await sb.rpc('ensure_my_salon',{p_name:D.shop.n.trim()});
+    if(error)throw error;
+    const {data:salon,error:readError}=await sb.from('salons').select('id,slug').eq('owner_id',sbUser).single();
+    if(readError)throw readError;
+    status('Mise à jour des prestations…');
+    const {error:deleteError}=await sb.from('salon_services').delete().eq('salon_id',salon.id);
+    if(deleteError)throw deleteError;
+    const services=D.services.map(x=>({salon_id:salon.id,name:x.n,price:Number(x.p)||0,duration_minutes:Number(x.d)||30,active:true}));
+    const {error:insertError}=await sb.from('salon_services').insert(services);
+    if(insertError)throw insertError;
+    const link=location.origin+location.pathname+'?reserver='+encodeURIComponent(salon.slug);
+    if(target)target.innerHTML='<a href="'+esc(link)+'" target="_blank" rel="noopener">'+esc(link)+'</a>';
+    alertBox('Votre lien de réservation est prêt.');
+  }catch(err){
+    status('Échec de l’activation : '+(err?.message||String(err))+' — vérifiez la configuration Supabase.');
+    throw err;
+  }finally{
+    if(button){button.disabled=false;button.textContent='Activer / actualiser mon lien'}
+  }
 }
 
 function landing(){app.innerHTML=`<section class="landing-top">${brand}<span class="eyebrow">L’OUTIL DES BARBIERS INDÉPENDANTS</span><h1>Votre salon mérite un agenda à sa hauteur.</h1><p class="lead">Gérez vos rendez-vous, retrouvez vos clients et préparez vos SMS depuis un seul espace, simple et élégant.</p><p class="m">Vos données sont synchronisées en ligne avec votre compte. Les paiements ne sont pas encore disponibles.</p><div class="row landing-actions"><button data-a="auth">Commencer gratuitement <span>↗</span></button><span class="m">14 jours d’essai · sans carte bancaire</span></div><div class="preview-window"><div class="preview-head"><span class="preview-dots">● ● ●</span><span>APERÇU DU TABLEAU DE BORD</span><span class="preview-live">● EN DIRECT</span></div><div class="preview-stats"><div><small>RENDEZ-VOUS AUJOURD’HUI</small><b>08</b><i>Votre journée en un coup d’œil</i></div><div><small>CLIENTS FIDÈLES</small><b>124</b><i>Un carnet toujours à portée</i></div><div><small>PROCHAIN CRÉNEAU</small><b>10:30</b><i>Votre planning reste clair</i></div></div><div class="preview-appointments"><span>09:00</span><b>Coupe classique</b><em>Confirmé</em><span>10:30</span><b>Coupe & barbe</b><em>À venir</em><span>11:15</span><b>Contour & barbe</b><em>Confirmé</em></div></div></section><section class="benefits"><div><span class="feature-no">01 / AGENDA</span><h3>Une journée bien organisée.</h3><p>Visualisez vos rendez-vous par jour, semaine ou mois et repérez rapidement les créneaux libres.</p></div><div><span class="feature-no">02 / CLIENTS</span><h3>Chaque client à sa place.</h3><p>Retrouvez les coordonnées et l’historique des visites sans fouiller vos messages.</p></div><div><span class="feature-no">03 / SMS</span><h3>Des messages prêts à envoyer.</h3><p>Préparez vos SMS de confirmation et de rappel. Chaque message est ouvert dans votre application SMS et doit être envoyé manuellement.</p></div></section><section class="offer-section">${plans}</section><footer class="site-footer">BARBERREMINDER <span>·</span> L’organisation, avec du caractère. <button class="g" data-a="privacy">Confidentialité</button></footer>`}function auth(){app.innerHTML=`${brand}<h2>Votre compte</h2><form id="auth" class="card"><label>E-mail<input name="email" type="email" required></label><label>Mot de passe (8 caractères minimum)<input name="pw" type="password" minlength="8" required></label><div class="err"></div><div class="row"><button type="submit" value="in">Se connecter</button><button type="submit" value="up" class="g">Créer un compte</button></div><button type="button" class="g" data-a="forgot">Mot de passe oublié ?</button></form><p class="m">Votre compte et vos données sont synchronisés en ligne sur vos appareils.</p><button class="g" data-a="home">Retour</button>`}
