@@ -76,7 +76,7 @@ function relance(){const lim=add(today(),-28),l=D.clients.map(c=>({c,r:sorted(D.
 function clientList(){const s=q.toLowerCase().replace(/\s/g,'');return D.clients.filter(c=>(c.n+c.t).toLowerCase().replace(/\s/g,'').includes(s)).map(c=>`<details class="card"><summary><b>${esc(c.n)}</b> ${esc(c.t)}</summary>${sorted(D.rdv.filter(r=>r.c==c.id)).map(r=>`<div class="m">${fr(r.date)}, ${esc(r.s)}, ${r.st}</div>`).join('')||'<p class="m">Pas d’historique.</p>'}</details>`).join('')||'<p class="m">Aucun client trouvé.</p>'}
 function render(){app.innerHTML=`<div class="app-topbar">${brand}<div class="topbar-right"><span class="topbar-dot"></span><span>ESPACE SALON</span></div></div><nav>${Object.keys(views).map(v=>`<button class="g ${v==view?'on':''}" data-a="view" data-v="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</nav><p class="m trial-note">${trial?`Essai gratuit : ${trial} jour(s) restant(s).`:'Essai terminé. Aucun paiement n’est activé, votre accès reste ouvert.'}</p><div class="err"></div><div class="page-content">${views[view]()}</div>`}
 app.onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;const{a,v}=b.dataset;
-if(a=='auth')return auth();if(a=='home')return landing();if(a=='out'){user=D=null;return landing()}
+if(a=='auth')return auth();if(a=='home')return landing();if(a=='edit-cancel'){edit=null;render();return}if(a=='out'){user=D=null;return landing()}
 if(a=='view'){view=v;edit=null}if(a=='mode')mode=v;if(a=='day'){cur=v;mode='jour'}
 if(a=='nav'){if(mode=='mois'){const d=new Date(cur.slice(0,8)+'01T12:00');d.setMonth(d.getMonth()+ +v);cur=iso(d)}else cur=add(cur,v*(mode=='semaine'?7:1))}
 if(a=='st'){const[id,s]=v.split('|');D.rdv.find(r=>r.id==id).st=s;persist()}
