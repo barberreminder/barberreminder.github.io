@@ -89,7 +89,7 @@ function publicSlotValue(item){
 function publicSlotLabel(value){
   const s=String(value??'').trim();
   // Certains retours SQL peuvent fournir directement "10:00" au lieu d’un timestamp.
-  const hm=s.match(/^(\\d{1,2}):(\\d{2})(?::\\d{2})?$/);
+    const hm=s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
   if(hm)return hm[1].padStart(2,'0')+':'+hm[2];
   const d=new Date(s);
   if(Number.isNaN(d.getTime()))return '';
