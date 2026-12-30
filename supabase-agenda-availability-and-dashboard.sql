@@ -88,13 +88,22 @@ begin
 
       v_agenda := coalesce(v_agenda,'{}'::jsonb);
 
-      select coalesce(jsonb_agg(candidate.slot order by candidate.slot->>'starts_at'),'[]'::jsonb)
+      select coalesce(jsonb_agg(candidate.slot order by parsed.starts_at),'[]'::jsonb)
         into v_filtered
       from jsonb_array_elements(
         case when jsonb_typeof(v_base_result->'slots')='array'
           then v_base_result->'slots' else '[]'::jsonb end
       ) as candidate(slot)
-      where
+      cross join lateral (
+        select coalesce(
+          candidate.slot->>'starts_at',
+          candidate.slot->>'start_at',
+          candidate.slot->>'start_time',
+          candidate.slot->>'time',
+          case when jsonb_typeof(candidate.slot)='string' then trim(both '"' from candidate.slot::text) end
+        ) as starts_at
+      ) as parsed
+      where parsed.starts_at is not null
         not exists (
           select 1
           from jsonb_array_elements(
@@ -104,8 +113,8 @@ begin
           where coalesce(appointment.item->>'date','')=p_date::text
             and coalesce(appointment.item->>'st','') not in ('annulé','absent')
             and (p_date::text||' '||coalesce(appointment.item->>'time','00:00'))::timestamp at time zone v_timezone
-                < (candidate.slot->>'starts_at')::timestamptz + make_interval(mins=>v_duration)
-            and (candidate.slot->>'starts_at')::timestamptz
+                < (parsed.starts_at)::timestamptz + make_interval(mins=>v_duration)
+            and (parsed.starts_at)::timestamptz
                 < ((p_date::text||' '||coalesce(appointment.item->>'time','00:00'))::timestamp at time zone v_timezone)
                   + make_interval(mins=>greatest(5,coalesce(nullif(appointment.item->>'d','')::integer,30)))
         )
@@ -117,8 +126,8 @@ begin
           ) as blocked(item)
           where coalesce(blocked.item->>'date','')=p_date::text
             and (p_date::text||' '||coalesce(blocked.item->>'time','00:00'))::timestamp at time zone v_timezone
-                < (candidate.slot->>'starts_at')::timestamptz + make_interval(mins=>v_duration)
-            and (candidate.slot->>'starts_at')::timestamptz
+                < (parsed.starts_at)::timestamptz + make_interval(mins=>v_duration)
+            and (parsed.starts_at)::timestamptz
                 < ((p_date::text||' '||coalesce(blocked.item->>'time','00:00'))::timestamp at time zone v_timezone)
                   + make_interval(mins=>greatest(5,coalesce(nullif(blocked.item->>'duration','')::integer,30)))
         );
