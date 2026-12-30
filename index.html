@@ -102,13 +102,31 @@ async function activatePublicBooking(){
     const {data:salon,error:readError}=await sb.from('salons').select('id,slug').eq('owner_id',sbUser).single();
     if(readError)throw readError;
     status('Mise à jour des prestations…');
-    const {error:deleteError}=await sb.from('salon_services').delete().eq('salon_id',salon.id);
-    if(deleteError)throw deleteError;
-    const services=D.services.map(x=>({salon_id:salon.id,name:x.n,price:Number(x.p)||0,duration_minutes:Number(x.d)||30,active:true}));
-    const {error:insertError}=await sb.from('salon_services').insert(services);
-    if(insertError)throw insertError;
+    const {data:existingServices,error:servicesReadError}=await sb.from('salon_services').select('id,name').eq('salon_id',salon.id);
+    if(servicesReadError)throw servicesReadError;
+    const remaining=[...(existingServices||[])];
+    for(const item of D.services){
+      const name=String(item.n||'').trim();
+      if(!name)continue;
+      const match=remaining.find(x=>x.name.trim().toLowerCase()===name.toLowerCase());
+      const values={salon_id:salon.id,name,price:Number(item.p)||0,duration_minutes:Number(item.d)||30,active:true};
+      const result=match
+        ?await sb.from('salon_services').update(values).eq('id',match.id)
+        :await sb.from('salon_services').insert(values);
+      if(result.error)throw result.error;
+      if(match)remaining.splice(remaining.indexOf(match),1);
+    }
+    if(remaining.length){
+      const {error:deactivateError}=await sb.from('salon_services').update({active:false}).in('id',remaining.map(x=>x.id));
+      if(deactivateError)throw deactivateError;
+    }
     const link=location.origin+location.pathname+'?reserver='+encodeURIComponent(salon.slug);
-    if(target)target.innerHTML='<a href="'+esc(link)+'" target="_blank" rel="noopener">'+esc(link)+'</a>';
+    if(target){
+      target.replaceChildren();
+      const anchor=document.createElement('a');
+      anchor.href=link;anchor.target='_blank';anchor.rel='noopener';anchor.textContent=link;
+      target.appendChild(anchor);
+    }
     alertBox('Votre lien de réservation est prêt.');
   }catch(err){
     status('Échec de l’activation : '+(err?.message||String(err))+' — vérifiez la configuration Supabase.');
