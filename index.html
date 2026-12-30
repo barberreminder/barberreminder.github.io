@@ -86,7 +86,7 @@ async function refreshPublicSlots(){
   const {data,error}=await sb.rpc('get_available_slots',{p_slug:window.publicSalon.slug,p_service_id:f.elements.service.value,p_barber_id:f.elements.barber.value,p_date:f.elements.date.value});
   if(error){slot.innerHTML='<option value="">Disponibilités indisponibles</option>';const e=f.querySelector('.err');if(e)e.textContent=error.message;return}
   const slots=data?.slots||[];
-  slot.innerHTML=slots.length?'<option value="">Choisir une heure</option>'+slots.map(x=>'<option value="'+esc(x.starts_at)+'">'+esc(x.label||new Intl.DateTimeFormat('fr-BE',{timeZone:'Europe/Brussels',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x.starts_at)))+'</option>').join(''):'<option value="">Aucun créneau disponible</option>';
+  slot.innerHTML=slots.length?'<option value="">Choisir une heure</option>'+slots.map(x=>'<option value="'+esc(x.starts_at)+'">'+esc(new Intl.DateTimeFormat('fr-BE',{timeZone:'Europe/Brussels',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x.starts_at)))+'</option>').join(''):'<option value="">Aucun créneau disponible</option>';
 }
 async function activatePublicBooking(){
   const target=$('#public-link'),button=$('[data-a="public-setup"]');
