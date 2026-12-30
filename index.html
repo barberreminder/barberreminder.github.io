@@ -75,7 +75,7 @@ async function publicBookingPage(slug){
   const {data,error}=await sb.rpc('get_public_salon',{p_slug:slug});
   if(error||!data){app.innerHTML=`${brand}<section class="panel"><h2>Salon indisponible</h2><p class="m">${esc(error?.message||'Ce lien de réservation est invalide.')}</p><a class="btn g" href="/">Retour à BarberReminder</a></section>`;return}
   window.publicSalon=data;
-  const services=data.services||[],barbers=data.barbers||[];
+  const services=data.services||[],barbers=data.barbers||data.members||[];
   if(!services.length||!barbers.length){app.innerHTML=`${brand}<section class="panel"><h2>${esc(data.name)}</h2><p class="m">Ce salon n’a pas encore configuré ses prestations ou ses barbers.</p></section>`;return}
   app.innerHTML=`${brand}<section class="page-intro"><span class="eyebrow">RÉSERVATION EN LIGNE</span><h1>${esc(data.name)}.</h1><p>Réservez votre prochain rendez-vous en quelques secondes.</p></section><form id="public-booking" class="panel"><label>Prestation<select name="service" required>${services.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · ${Number(x.price).toFixed(2)} € · ${x.duration} min</option>`).join('')}</select></label><label>BARBER<select name="barber" required>${barbers.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label>Date<input name="date" type="date" min="${today()}" max="${add(today(),90)}" value="${today()}" required></label><label>Créneau disponible<select name="slot" required><option value="">Chargement des disponibilités…</option></select></label><div class="form-pair"><label>Votre nom<input name="customer_name" maxlength="100" required></label><label>Téléphone<input name="customer_phone" type="tel" maxlength="30" required></label></div><div class="err"></div><button class="submit-wide">Demander ce rendez-vous ↗</button><p class="m">Votre demande sera enregistrée en attente de confirmation par le salon.</p></form>`;
   await refreshPublicSlots();
@@ -120,7 +120,7 @@ async function activatePublicBooking(){
       const {error:deactivateError}=await sb.from('salon_services').update({active:false}).in('id',remaining.map(x=>x.id));
       if(deactivateError)throw deactivateError;
     }
-    const link=location.origin+location.pathname+'?reserver='+encodeURIComponent(salon.slug);
+    const link='https://barberreminder.github.io/?reserver='+encodeURIComponent(salon.slug);
     if(target){
       target.replaceChildren();
       const anchor=document.createElement('a');
@@ -199,7 +199,7 @@ app.addEventListener('click',async e=>{
     b.textContent='Activer / actualiser mon lien';
   }
 },true);
-const publicSlug=new URLSearchParams(location.search).get('reserver');if(publicSlug)publicBookingPage(publicSlug);else landing();
+const publicSlug=new URLSearchParams(location.search).get('reserver');if(publicSlug){document.documentElement.dataset.publicBooking='1';publicBookingPage(publicSlug).catch(err=>{console.error('Réservation publique:',err);app.innerHTML=`${brand}<section class="panel"><h2>Réservation indisponible</h2><p class="m">Impossible de charger les disponibilités. Réessayez dans un instant.</p></section>`})}else landing();
 sb.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){passwordRecovery=true;app.innerHTML=`${brand}<h2>Nouveau mot de passe</h2><form id="newpw" class="card"><label>Nouveau mot de passe<input name="pw" type="password" minlength="8" required></label><div class="err"></div><button>Enregistrer le mot de passe</button></form>`}});
 sb.auth.getSession().then(({data,error})=>{if(error)throw error;if(data.session&&!passwordRecovery&&!publicSlug)openAccount(data.session).catch(err=>{user=D=sbUser=null;landing();console.error(err)})}).catch(err=>console.error('Session Supabase:',err));
 </script>
