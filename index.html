@@ -62,7 +62,7 @@ const add=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return i
 const fr=(s,o={weekday:'short',day:'numeric',month:'short'})=>new Date(s+'T12:00').toLocaleDateString('fr-FR',o);
 const today=()=>iso(new Date());
 let user=null,D=null,view='accueil',cur=today(),mode='jour',edit=null,q='',pending=null,trial=14;
-const logo='<img src="apple-touch-icon.png?v=3" alt="" width="34" height="34" style="width:34px;height:34px;object-fit:contain;border-radius:8px" aria-hidden="true">';
+const logo='<svg width="34" height="34" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="26" height="24" rx="3"/><path d="M3 11h26M10 2v6M22 2v6M12 15l9 9M20 15l-9 9"/><circle cx="10" cy="25" r="2"/><circle cx="22" cy="25" r="2"/></svg>';
 function alertBox(t){const e=$('.err');if(e)e.textContent=t}
 const persist=()=>save('br:data:'+user,D);
 const brand=`<div class="brand">${logo} BarberReminder</div>`;
