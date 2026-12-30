@@ -201,7 +201,7 @@ app.addEventListener('click',async e=>{
 },true);
 const publicSlug=new URLSearchParams(location.search).get('reserver');if(publicSlug)publicBookingPage(publicSlug);else landing();
 sb.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){passwordRecovery=true;app.innerHTML=`${brand}<h2>Nouveau mot de passe</h2><form id="newpw" class="card"><label>Nouveau mot de passe<input name="pw" type="password" minlength="8" required></label><div class="err"></div><button>Enregistrer le mot de passe</button></form>`}});
-sb.auth.getSession().then(({data,error})=>{if(error)throw error;if(data.session&&!passwordRecovery)openAccount(data.session).catch(err=>{user=D=sbUser=null;landing();console.error(err)})}).catch(err=>console.error('Session Supabase:',err));
+sb.auth.getSession().then(({data,error})=>{if(error)throw error;if(data.session&&!passwordRecovery&&!publicSlug)openAccount(data.session).catch(err=>{user=D=sbUser=null;landing();console.error(err)})}).catch(err=>console.error('Session Supabase:',err));
 </script>
 </body>
 </html>
