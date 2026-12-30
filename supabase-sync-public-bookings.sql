@@ -1,7 +1,5 @@
--- BarberReminder — synchronisation des réservations publiques vers l'agenda existant
--- À exécuter une seule fois dans Supabase > SQL Editor.
--- Les réservations publiques sont ajoutées à l'agenda JSON du propriétaire.
--- Les réservations déjà présentes ne sont pas modifiées.
+-- BarberReminder — synchronisation automatique des réservations publiques vers les fiches clients et l'agenda
+-- À exécuter dans Supabase > SQL Editor. Remplace la version précédente du trigger.
 
 create or replace function public.sync_public_booking_to_agenda()
 returns trigger
@@ -17,10 +15,15 @@ declare
   v_service_name text;
   v_price numeric;
   v_duration integer;
+  v_phone_key text;
   v_client_id text;
   v_rdv_id text;
   v_client jsonb;
   v_rdv jsonb;
+  v_data jsonb;
+  v_clients jsonb;
+  v_rdv_array jsonb;
+  v_existing_client jsonb;
 begin
   if new.source <> 'public' then
     return new;
@@ -45,17 +48,51 @@ begin
   from public.salon_services
   where salon_id = new.salon_id and active = true;
 
-  v_client_id := 'pubc' || replace(new.id::text, '-', '');
+  v_phone_key := regexp_replace(coalesce(new.customer_phone, ''), '[^0-9]', '', 'g');
+  -- Sérialise les réservations simultanées du même client pour limiter les doublons.
+  perform pg_advisory_xact_lock(hashtextextended(v_owner::text || ':' || v_phone_key, 0));
+
+  select coalesce(data, '{}'::jsonb)
+    into v_data
+  from public.barberreminder
+  where user_id = v_owner
+  for update;
+
+  if not found then
+    v_data := '{}'::jsonb;
+  end if;
+
+  v_clients := case
+    when jsonb_typeof(v_data->'clients') = 'array' then v_data->'clients'
+    else '[]'::jsonb
+  end;
+
+  -- Réutilise la fiche existante si le numéro correspond (espaces, +, tirets ignorés).
+  select c
+    into v_existing_client
+  from jsonb_array_elements(v_clients) as c
+  where v_phone_key <> ''
+    and regexp_replace(coalesce(c->>'t', ''), '[^0-9]', '', 'g') = v_phone_key
+  limit 1;
+
+  if v_existing_client is not null then
+    v_client_id := coalesce(v_existing_client->>'id', 'pubc' || replace(new.id::text, '-', ''));
+  else
+    v_client_id := 'pubc' || replace(new.id::text, '-', '');
+  end if;
+
   v_rdv_id := 'pub' || replace(new.id::text, '-', '');
 
-  v_client := jsonb_build_object(
-    'id', v_client_id,
-    'n', new.customer_name,
-    't', new.customer_phone,
-    'notes', '',
-    'preference', '',
-    'vip', false
-  );
+  if v_existing_client is null then
+    v_client := jsonb_build_object(
+      'id', v_client_id,
+      'n', new.customer_name,
+      't', new.customer_phone,
+      'notes', '',
+      'preference', '',
+      'vip', false
+    );
+  end if;
 
   v_rdv := jsonb_build_object(
     'id', v_rdv_id,
@@ -77,69 +114,43 @@ begin
     'publicBookingId', new.id::text
   );
 
-  insert into public.barberreminder(user_id, data, updated_at)
-  values (
-    v_owner,
-    jsonb_build_object(
-      'shop', jsonb_build_object('n', v_shop_name, 'h', '', 'c', ''),
-      'services', v_services,
-      'clients', jsonb_build_array(v_client),
-      'rdv', jsonb_build_array(v_rdv),
-      'blocks', '[]'::jsonb
-    ),
-    now()
-  )
-  on conflict (user_id) do update
-  set data = jsonb_set(
+  if not exists (select 1 from public.barberreminder where user_id = v_owner) then
+    insert into public.barberreminder(user_id, data, updated_at)
+    values (
+      v_owner,
+      jsonb_build_object(
+        'shop', jsonb_build_object('n', v_shop_name, 'h', '', 'c', ''),
+        'services', v_services,
+        'clients', case when v_existing_client is null then jsonb_build_array(v_client) else v_clients end,
+        'rdv', jsonb_build_array(v_rdv),
+        'blocks', '[]'::jsonb
+      ),
+      now()
+    );
+  else
+    v_rdv_array := case
+      when jsonb_typeof(v_data->'rdv') = 'array' then v_data->'rdv'
+      else '[]'::jsonb
+    end;
+
+    update public.barberreminder
+    set data = jsonb_set(
       jsonb_set(
-        coalesce(public.barberreminder.data, '{}'::jsonb),
+        v_data,
         '{clients}',
         case
-          when exists (
-            select 1
-            from jsonb_array_elements(
-              case when jsonb_typeof(public.barberreminder.data->'clients') = 'array'
-                then public.barberreminder.data->'clients' else '[]'::jsonb end
-            ) c
-            where c->>'id' = v_client_id
-          )
-          then coalesce(
-            case when jsonb_typeof(public.barberreminder.data->'clients') = 'array'
-              then public.barberreminder.data->'clients' else '[]'::jsonb end,
-            '[]'::jsonb
-          )
-          else coalesce(
-            case when jsonb_typeof(public.barberreminder.data->'clients') = 'array'
-              then public.barberreminder.data->'clients' else '[]'::jsonb end,
-            '[]'::jsonb
-          ) || jsonb_build_array(v_client)
+          when v_existing_client is not null then v_clients
+          else v_clients || jsonb_build_array(v_client)
         end,
         true
       ),
       '{rdv}',
-      case
-        when exists (
-          select 1
-          from jsonb_array_elements(
-            case when jsonb_typeof(public.barberreminder.data->'rdv') = 'array'
-              then public.barberreminder.data->'rdv' else '[]'::jsonb end
-          ) r
-          where r->>'id' = v_rdv_id
-        )
-        then coalesce(
-          case when jsonb_typeof(public.barberreminder.data->'rdv') = 'array'
-            then public.barberreminder.data->'rdv' else '[]'::jsonb end,
-          '[]'::jsonb
-        )
-        else coalesce(
-          case when jsonb_typeof(public.barberreminder.data->'rdv') = 'array'
-            then public.barberreminder.data->'rdv' else '[]'::jsonb end,
-          '[]'::jsonb
-        ) || jsonb_build_array(v_rdv)
-      end,
+      v_rdv_array || jsonb_build_array(v_rdv),
       true
     ),
-    updated_at = now();
+    updated_at = now()
+    where user_id = v_owner;
+  end if;
 
   return new;
 end;
