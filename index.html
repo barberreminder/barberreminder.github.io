@@ -84,7 +84,7 @@ let publicSlotRequest=0;
 function publicSlotValue(item){
   if(typeof item==='string'||typeof item==='number')return String(item);
   if(!item||typeof item!=='object')return '';
-  return item.starts_at??item.start_at??item.startsAt??item.start??item.time??item.slot??'';
+  return item.starts_at??item.start_at??item.startsAt??item.start_time??item.startTime??item.slot_time??item.start??item.time??item.slot??item.value??'';
 }
 function publicSlotLabel(value){
   const s=String(value??'').trim();
@@ -116,7 +116,7 @@ async function refreshPublicSlots(){
     slot.disabled=true;
     return;
   }
-  const slots=Array.isArray(data)?data:(data?.slots??data?.available_slots??data?.data?.slots??[]);
+  let payload=data;if(typeof payload==='string'){try{payload=JSON.parse(payload)}catch{payload=[]}}const slots=Array.isArray(payload)?payload:(payload?.slots??payload?.available_slots??payload?.data?.slots??payload?.result?.slots??payload?.data?.available_slots??[]);
   const options=slots.map(item=>{
     const value=publicSlotValue(item),label=publicSlotLabel(value);
     return value&&label?{value,label}:null;
