@@ -74,19 +74,60 @@ async function publicBookingPage(slug){
   app.innerHTML=`${brand}<section class="page-intro"><span class="eyebrow">RÉSERVATION EN LIGNE</span><h1>Réservez votre rendez-vous.</h1><p>Choisissez votre prestation, votre barber et un créneau disponible.</p></section><section class="panel"><p class="m">Chargement du salon…</p></section>`;
   const {data,error}=await sb.rpc('get_public_salon',{p_slug:slug});
   if(error||!data){app.innerHTML=`${brand}<section class="panel"><h2>Salon indisponible</h2><p class="m">${esc(error?.message||'Ce lien de réservation est invalide.')}</p><a class="btn g" href="/">Retour à BarberReminder</a></section>`;return}
-  window.publicSalon=data;
+  // Conserver le slug de l’URL : get_public_salon ne le renvoie pas toujours dans son JSON.\n  window.publicSalon={...data,slug};
   const services=data.services||[],barbers=data.barbers||data.members||[];
   if(!services.length||!barbers.length){app.innerHTML=`${brand}<section class="panel"><h2>${esc(data.name)}</h2><p class="m">Ce salon n’a pas encore configuré ses prestations ou ses barbers.</p></section>`;return}
   app.innerHTML=`${brand}<section class="page-intro"><span class="eyebrow">RÉSERVATION EN LIGNE</span><h1>${esc(data.name)}.</h1><p>Réservez votre prochain rendez-vous en quelques secondes.</p></section><form id="public-booking" class="panel"><label>Prestation<select name="service" required>${services.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · ${Number(x.price).toFixed(2)} € · ${x.duration} min</option>`).join('')}</select></label><label>BARBER<select name="barber" required>${barbers.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label>Date<input name="date" type="date" min="${today()}" max="${add(today(),90)}" value="${today()}" required></label><label>Créneau disponible<select name="slot" required><option value="">Chargement des disponibilités…</option></select></label><div class="form-pair"><label>Votre nom<input name="customer_name" maxlength="100" required></label><label>Téléphone<input name="customer_phone" type="tel" maxlength="30" required></label></div><div class="err"></div><button class="submit-wide">Demander ce rendez-vous ↗</button><p class="m">Votre demande sera enregistrée en attente de confirmation par le salon.</p></form>`;
   await refreshPublicSlots();
 }
+let publicSlotRequest=0;
+function publicSlotValue(item){
+  if(typeof item==='string'||typeof item==='number')return String(item);
+  if(!item||typeof item!=='object')return '';
+  return item.starts_at??item.start_at??item.startsAt??item.start??item.time??item.slot??'';
+}
+function publicSlotLabel(value){
+  const s=String(value??'').trim();
+  // Certains retours SQL peuvent fournir directement "10:00" au lieu d’un timestamp.
+  const hm=s.match(/(?:^|T| )(\\d{2}):(\\d{2})(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?$/);
+  if(hm)return hm[1]+':'+hm[2];
+  const d=new Date(s);
+  if(Number.isNaN(d.getTime()))return '';
+  return new Intl.DateTimeFormat('fr-BE',{timeZone:'Europe/Brussels',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);
+}
 async function refreshPublicSlots(){
   const f=$('#public-booking');if(!f||!window.publicSalon)return;
-  const slot=f.elements.slot;slot.innerHTML='<option value="">Recherche…</option>';
-  const {data,error}=await sb.rpc('get_available_slots',{p_slug:window.publicSalon.slug,p_service_id:f.elements.service.value,p_barber_id:f.elements.barber.value,p_date:f.elements.date.value});
-  if(error){slot.innerHTML='<option value="">Disponibilités indisponibles</option>';const e=f.querySelector('.err');if(e)e.textContent=error.message;return}
-  const slots=data?.slots||[];
-  slot.innerHTML=slots.length?'<option value="">Choisir une heure</option>'+slots.map(x=>'<option value="'+esc(x.starts_at)+'">'+esc(new Intl.DateTimeFormat('fr-BE',{timeZone:'Europe/Brussels',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x.starts_at)))+'</option>').join(''):'<option value="">Aucun créneau disponible</option>';
+  const request=++publicSlotRequest;
+  const slot=f.elements.slot,errBox=f.querySelector('.err');
+  slot.disabled=true;
+  slot.innerHTML='<option value="">Chargement des horaires…</option>';
+  if(errBox)errBox.textContent='';
+  const {data,error}=await sb.rpc('get_available_slots',{
+    p_slug:window.publicSalon.slug,
+    p_service_id:f.elements.service.value,
+    p_barber_id:f.elements.barber.value,
+    p_date:f.elements.date.value
+  });
+  // Ignore une réponse lente si le client a déjà changé de date ou de prestation.
+  if(request!==publicSlotRequest||!$('#public-booking'))return;
+  if(error){
+    slot.innerHTML='<option value="">Erreur de chargement des horaires</option>';
+    if(errBox)errBox.textContent='Impossible de charger les créneaux : '+error.message;
+    slot.disabled=true;
+    return;
+  }
+  const slots=Array.isArray(data)?data:(data?.slots??data?.available_slots??data?.data?.slots??[]);
+  const options=slots.map(item=>{
+    const value=publicSlotValue(item),label=publicSlotLabel(value);
+    return value&&label?{value,label}:null;
+  }).filter(Boolean);
+  if(!options.length){
+    slot.innerHTML='<option value="">Aucun créneau disponible pour cette date</option>';
+    slot.disabled=true;
+    return;
+  }
+  slot.innerHTML='<option value="">Choisir une heure</option>'+options.map(x=>'<option value="'+esc(x.value)+'">'+esc(x.label)+'</option>').join('');
+  slot.disabled=false;
 }
 async function activatePublicBooking(){
   const target=$('#public-link'),button=$('[data-a="public-setup"]');
