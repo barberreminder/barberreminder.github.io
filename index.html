@@ -160,6 +160,27 @@ const r={c:c.id,date:x.date,time:x.time,s:x.s,d:+x.d,p:+x.p};if(edit)Object.assi
 if(f.getAttribute('id')=='shop'){const s=x.s.split('\n').filter(l=>l.trim()).map(l=>{const[n,p,d]=l.split(';').map(z=>z.trim());return{n,p:+p,d:+d}});if(!s.length||s.some(z=>!z.n||!(z.p>=0)||!(z.d>0)))return alertBox('Vérifiez les services : nom ; prix ; durée.');D.shop={n:x.n,h:x.h,c:x.c};D.services=s}
 if(await persist())render()};
 app.addEventListener('change',e=>{if(['service','barber','date'].includes(e.target.name)&&e.target.form?.id=='public-booking'){refreshPublicSlots();return}if(e.target.name=='s'&&e.target.tagName=='SELECT'){const s=D.services.find(s=>s.n==e.target.value),f=e.target.form;f.d.value=s.d;f.p.value=s.p}});
+// Gestion directe du bouton de réservation publique (phase capture pour éviter les clics avalés).
+app.addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-a="public-setup"]');
+  if(!b)return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const target=$('#public-link');
+  if(b.disabled)return;
+  b.disabled=true;
+  b.textContent='Activation en cours…';
+  if(target)target.textContent='Démarrage de l’activation…';
+  try{await activatePublicBooking();}
+  catch(err){
+    const message=err?.message||String(err);
+    if(target)target.textContent='Erreur : '+message;
+    alertBox('Impossible d’activer le lien : '+message);
+  }finally{
+    b.disabled=false;
+    b.textContent='Activer / actualiser mon lien';
+  }
+},true);
 const publicSlug=new URLSearchParams(location.search).get('reserver');if(publicSlug)publicBookingPage(publicSlug);else landing();
 sb.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){passwordRecovery=true;app.innerHTML=`${brand}<h2>Nouveau mot de passe</h2><form id="newpw" class="card"><label>Nouveau mot de passe<input name="pw" type="password" minlength="8" required></label><div class="err"></div><button>Enregistrer le mot de passe</button></form>`}});
 sb.auth.getSession().then(({data,error})=>{if(error)throw error;if(data.session&&!passwordRecovery)openAccount(data.session).catch(err=>{user=D=sbUser=null;landing();console.error(err)})}).catch(err=>console.error('Session Supabase:',err));
