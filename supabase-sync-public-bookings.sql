@@ -12,6 +12,8 @@ as $$
 declare
   v_owner uuid;
   v_timezone text;
+  v_shop_name text;
+  v_services jsonb;
   v_service_name text;
   v_price numeric;
   v_duration integer;
@@ -24,8 +26,8 @@ begin
     return new;
   end if;
 
-  select s.owner_id, coalesce(s.timezone, 'Europe/Brussels')
-    into v_owner, v_timezone
+  select s.owner_id, coalesce(s.timezone, 'Europe/Brussels'), s.name
+    into v_owner, v_timezone, v_shop_name
   from public.salons s
   where s.id = new.salon_id;
 
@@ -37,6 +39,11 @@ begin
     into v_service_name, v_price, v_duration
   from public.salon_services ss
   where ss.salon_id = new.salon_id and ss.id = new.service_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object('n', name, 'p', price, 'd', duration_minutes)), '[]'::jsonb)
+    into v_services
+  from public.salon_services
+  where salon_id = new.salon_id and active = true;
 
   v_client_id := 'pubc' || replace(new.id::text, '-', '');
   v_rdv_id := 'pub' || replace(new.id::text, '-', '');
@@ -74,8 +81,8 @@ begin
   values (
     v_owner,
     jsonb_build_object(
-      'shop', jsonb_build_object('n', ''),
-      'services', '[]'::jsonb,
+      'shop', jsonb_build_object('n', v_shop_name, 'h', '', 'c', ''),
+      'services', v_services,
       'clients', jsonb_build_array(v_client),
       'rdv', jsonb_build_array(v_rdv),
       'blocks', '[]'::jsonb
