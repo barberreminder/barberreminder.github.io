@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="google-site-verification" content="xoS0CWLCTV_HlDRD9eiG64f09QN1G1f8Mp2dUQSm9b4" />
+<meta name="description" content="Agenda pour barbiers : rendez-vous, fiches clients et rappels SMS à envoyer depuis votre téléphone. Essai de 14 jours sans carte bancaire.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BarberReminder</title>
+<meta name="claude:search" content="Application en français pour barbiers : rendez-vous, calendrier, clients, rappels SMS à envoyer soi-même et réglages du salon. Style noir et or.">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@500;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0c0b;--card:#1a1816;--line:#353029;--txt:#f2ede4;--mut:#a89f91;--gold:#d2ae6d;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 Figtree,sans-serif}
+main{max-width:860px;margin:auto;padding:18px}
+h1,h2,h3,.brand{font-family:'Bodoni Moda',serif;line-height:1.15;margin:.6em 0 .4em}h1{font-size:2.3rem}
+.brand{display:flex;gap:8px;align-items:center;font-size:1.3rem;color:var(--gold)}
+nav{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--line);padding-bottom:8px}
+button,.btn{font:600 .92rem Figtree,sans-serif;background:var(--gold);color:#17130c;border:0;border-radius:6px;padding:9px 14px;cursor:pointer;text-decoration:none;display:inline-block;white-space:nowrap}
+.g{background:none;color:var(--txt);border:1px solid var(--line)}.on{border-color:var(--gold);color:var(--gold)}
+input,select{width:100%;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:10px;font:inherit;margin-bottom:8px}
+label{font-size:.85rem;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.grid .card{margin:0}
+.n{font:700 2rem 'Bodoni Moda',serif;color:var(--gold)}.m{color:var(--mut);font-size:.9rem}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.month{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.month button{padding:8px 0;min-height:48px}
+.bars{display:flex;gap:6px;align-items:flex-end;height:110px}.bars div{flex:1;text-align:center;font-size:.75rem}.bars i{display:block;background:var(--gold);border-radius:3px 3px 0 0}
+.err{color:#ff9b8a;min-height:1.4em}
+</style>
+</head>
+<body><main id="app">Chargement…</main>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){alertBox('Enregistrement impossible sur cet appareil.');return false}};
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const add=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
+const fr=(s,o={weekday:'short',day:'numeric',month:'short'})=>new Date(s+'T12:00').toLocaleDateString('fr-FR',o);
+const today=()=>iso(new Date());
+let user=null,D=null,view='accueil',cur=today(),mode='jour',edit=null,q='',pending=null,trial=14;
+const logo='<svg width="34" height="34" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="26" height="24" rx="3"/><path d="M3 11h26M10 2v6M22 2v6M12 15l9 9M20 15l-9 9"/><circle cx="10" cy="25" r="2"/><circle cx="22" cy="25" r="2"/></svg>';
+function alertBox(t){const e=$('.err');if(e)e.textContent=t}
+const persist=()=>save('br:data:'+user,D);
+const brand=`<div class="brand">${logo} BarberReminder</div>`;
+const plans=`<h2>Tarifs</h2><p class="m">Aperçu des offres. Aucun paiement n’est activé.</p><div class="grid">${[['Starter',9,'Un barbier, agenda et clients'],['Pro',19,'Rappels et statistiques'],['Business',29,'Pour les salons en équipe']].map(p=>`<div class="card"><h3>${p[0]}</h3><div class="n">${p[1]} €</div><p class="m">par mois. ${p[2]} (prévu).</p></div>`).join('')}</div>`;
+function landing(){app.innerHTML=`${brand}<h1>Moins de rendez-vous oubliés. Plus de clients satisfaits.</h1><p>Votre agenda de barbier : rendez-vous, fiches clients et rappels prêts à envoyer, depuis votre téléphone.</p><button data-a="auth">Essayer gratuitement</button><p class="m">14 jours d’essai, sans carte bancaire.</p>${plans}`}
+function auth(){app.innerHTML=`${brand}<h2>Votre compte</h2><form id="auth" class="card"><label>E-mail<input name="email" type="email" required></label><label>Mot de passe (8 caractères minimum)<input name="pw" type="password" minlength="8" required></label><div class="err"></div><div class="row"><button value="in">Se connecter</button><button value="up" class="g">Créer un compte</button></div></form><p class="m">Les comptes et données restent sur cet appareil.</p><button class="g" data-a="home">Retour</button>`}
+async function hash(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);const b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:150000},k,256);return [...new Uint8Array(b)].join('.')}
+function demo(){const s=[{n:'Coupe homme',p:22,d:30},{n:'Barbe',p:15,d:20},{n:'Coupe et barbe',p:32,d:50}];const c=[['Karim B. (démo)','06 00 00 00 01'],['Lucas M. (démo)','06 00 00 00 02'],['Yanis D. (démo)','06 00 00 00 03']].map((x,i)=>({id:'c'+i,n:x[0],t:x[1]}));return{shop:{n:'Mon salon',h:'Mardi à samedi, 9 h à 19 h',c:''},services:s,clients:c,rdv:c.map((x,i)=>({id:'r'+i,c:x.id,date:add(today(),i),time:['10:00','11:30','15:00'][i],s:s[i].n,d:s[i].d,p:s[i].p,st:i==1?'attente':'confirmé'}))}}
+const cl=id=>D.clients.find(c=>c.id==id)||{n:'Client supprimé',t:''};
+const sorted=l=>[...l].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+function sms(r,type){const c=cl(r.c),w=`${fr(r.date)} à ${r.time}`;const t={rappel:`Rappel : rendez-vous ${w} chez ${D.shop.n}. Merci de confirmer en répondant OUI.`,confirmation:`Votre rendez-vous ${w} chez ${D.shop.n} est confirmé.`,annulation:`Votre rendez-vous ${w} chez ${D.shop.n} est annulé.`}[type];return `<a class="btn g" href="sms:${esc(c.t.replace(/\s/g,''))}?&body=${encodeURIComponent(t)}">SMS ${type}</a>`}
+const rdvCard=r=>`<div class="card"><b>${fr(r.date)}, ${r.time}</b> : ${esc(cl(r.c).n)}<div class="m">${esc(r.s)}, ${r.d} min, ${r.p} €, ${r.st}</div><div class="row">${r.st!='confirmé'?`<button data-a="st" data-v="${r.id}|confirmé">Confirmer</button>`:''}${r.st!='annulé'?`<button class="g" data-a="st" data-v="${r.id}|annulé">Annuler</button>`:''}<button class="g" data-a="edit" data-v="${r.id}">Modifier</button><button class="g" data-a="del" data-v="${r.id}">${pending==r.id?'Confirmer la suppression':'Supprimer'}</button>${sms(r,r.st=='annulé'?'annulation':r.st=='confirmé'?'confirmation':'rappel')}</div></div>`;
+const list=l=>l.length?sorted(l).map(rdvCard).join(''):'<p class="m">Aucun rendez-vous ici.</p>';
+const views={
+accueil(){const a=D.rdv.filter(r=>r.st!='annulé'),t=today(),mon=add(t,-((new Date().getDay()+6)%7)),w=[0,1,2,3,4,5,6].map(i=>add(mon,i)),n=w.map(d=>a.filter(r=>r.date==d).length),max=Math.max(1,...n);
+return `<h2>Tableau de bord</h2><div class="grid">${[['Aujourd’hui',a.filter(r=>r.date==t).length],['Confirmés à venir',a.filter(r=>r.date>=t&&r.st=='confirmé').length],['En attente',a.filter(r=>r.date>=t&&r.st=='attente').length],['Clients',D.clients.length]].map(x=>`<div class="card"><div class="n">${x[1]}</div>${x[0]}</div>`).join('')}</div><h3>Cette semaine</h3><div class="bars">${w.map((d,i)=>`<div>${n[i]}<i style="height:${n[i]/max*70}px"></i>${fr(d,{weekday:'short'})}</div>`).join('')}</div><h3>Prochains rendez-vous</h3>${list(sorted(a.filter(r=>r.date>=t)).slice(0,5))}`},
+agenda(){const r=edit&&D.rdv.find(x=>x.id==edit)||{date:cur,time:'10:00',s:D.services[0]?.n,d:D.services[0]?.d||30,p:D.services[0]?.p||0},c=r.c?cl(r.c):{n:'',t:''};let cal='';
+if(mode=='jour')cal=list(D.rdv.filter(x=>x.date==cur));
+else if(mode=='semaine'){const m=add(cur,-((new Date(cur+'T12:00').getDay()+6)%7));cal=[0,1,2,3,4,5,6].map(i=>add(m,i)).map(d=>`<h3>${fr(d)}</h3>${list(D.rdv.filter(x=>x.date==d))}`).join('')}
+else{const f=cur.slice(0,8)+'01',off=(new Date(f+'T12:00').getDay()+6)%7,len=new Date(+cur.slice(0,4),+cur.slice(5,7),0).getDate();cal='<div class="month">'+'<span></span>'.repeat(off)+Array.from({length:len},(_,i)=>{const d=add(f,i),n=D.rdv.filter(x=>x.date==d&&x.st!='annulé').length;return `<button class="g ${d==cur?'on':''}" data-a="day" data-v="${d}">${i+1}<br>${n?'● '+n:''}</button>`}).join('')+'</div>'}
+return `<h2>Agenda</h2><div class="row">${['jour','semaine','mois'].map(m=>`<button class="g ${m==mode?'on':''}" data-a="mode" data-v="${m}">${m}</button>`).join('')}</div><div class="row" style="margin:8px 0"><button class="g" data-a="nav" data-v="-1" aria-label="Précédent">‹</button><b>${fr(cur,{day:'numeric',month:'long',year:'numeric'})}</b><button class="g" data-a="nav" data-v="1" aria-label="Suivant">›</button></div>${cal}<form id="rdv" class="card"><h3>${edit?'Modifier le':'Nouveau'} rendez-vous</h3><label>Nom du client<input name="n" required value="${esc(c.n)}"></label><label>Téléphone<input name="t" type="tel" required value="${esc(c.t)}"></label><label>Date<input name="date" type="date" required value="${r.date}"></label><label>Heure<input name="time" type="time" required value="${r.time}"></label><label>Service<select name="s">${D.services.map(s=>`<option ${s.n==r.s?'selected':''}>${esc(s.n)}</option>`).join('')}</select></label><label>Durée (minutes)<input name="d" type="number" min="5" required value="${r.d}"></label><label>Prix (€)<input name="p" type="number" min="0" step=".5" required value="${r.p}"></label><div class="err"></div><button>Enregistrer</button></form>`},
+clients(){return `<h2>Clients</h2><input id="q" placeholder="Rechercher un nom ou un numéro" value="${esc(q)}"><div id="cl">${clientList()}</div>`},
+rappels(){const now=Date.now(),l=D.rdv.filter(r=>{const h=(new Date(r.date+'T'+r.time)-now)/36e5;return h>0&&h<=24&&r.st!='annulé'});return `<h2>Rappels des prochaines 24 h</h2><p class="m">Aucun fournisseur SMS n’est connecté : rien ne part automatiquement. Le bouton ouvre le message dans votre téléphone et vous l’envoyez vous-même.</p>${l.length?sorted(l).map(r=>`<div class="card"><b>${esc(cl(r.c).n)}</b>, ${fr(r.date)} à ${r.time}<br>${sms(r,'rappel')}</div>`).join(''):'<p>Aucun rappel à envoyer.</p>'}`},
+salon(){return `<h2>Mon salon</h2><form id="shop" class="card"><label>Nom<input name="n" required value="${esc(D.shop.n)}"></label><label>Horaires<input name="h" value="${esc(D.shop.h)}"></label><label>Contact<input name="c" value="${esc(D.shop.c)}"></label><label>Services, un par ligne : nom ; prix ; durée</label><textarea name="s" rows="5" style="width:100%;background:var(--bg);color:var(--txt);font:inherit">${esc(D.services.map(s=>`${s.n} ; ${s.p} ; ${s.d}`).join('\n'))}</textarea><div class="err"></div><button>Enregistrer</button></form>${plans}<button class="g" data-a="reset">${pending=='reset'?'Confirmer : tout effacer':'Effacer les données de démonstration'}</button> <button class="g" data-a="out">Se déconnecter</button>`}};
+function clientList(){const s=q.toLowerCase().replace(/\s/g,'');return D.clients.filter(c=>(c.n+c.t).toLowerCase().replace(/\s/g,'').includes(s)).map(c=>`<details class="card"><summary><b>${esc(c.n)}</b> ${esc(c.t)}</summary>${sorted(D.rdv.filter(r=>r.c==c.id)).map(r=>`<div class="m">${fr(r.date)}, ${esc(r.s)}, ${r.st}</div>`).join('')||'<p class="m">Pas d’historique.</p>'}</details>`).join('')||'<p class="m">Aucun client trouvé.</p>'}
+function render(){app.innerHTML=brand+`<nav>${Object.keys(views).map(v=>`<button class="g ${v==view?'on':''}" data-a="view" data-v="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</nav><p class="m">${trial?`Essai gratuit : ${trial} jour(s) restant(s).`:'Essai terminé. Aucun paiement n’est activé, votre accès reste ouvert.'}</p><div class="err"></div>`+views[view]()}
+app.onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;const{a,v}=b.dataset;
+if(a=='auth')return auth();if(a=='home')return landing();if(a=='out'){user=D=null;return landing()}
+if(a=='view'){view=v;edit=null}if(a=='mode')mode=v;if(a=='day'){cur=v;mode='jour'}
+if(a=='nav'){if(mode=='mois'){const d=new Date(cur.slice(0,8)+'01T12:00');d.setMonth(d.getMonth()+ +v);cur=iso(d)}else cur=add(cur,v*(mode=='semaine'?7:1))}
+if(a=='st'){const[id,s]=v.split('|');D.rdv.find(r=>r.id==id).st=s;persist()}
+if(a=='edit'){edit=v;view='agenda';render();return $('#rdv').scrollIntoView()}
+if(a=='del'){if(pending==v){D.rdv=D.rdv.filter(r=>r.id!=v);persist();pending=null}else pending=v}
+if(a=='reset'){if(pending=='reset'){D.clients=[];D.rdv=[];persist();pending=null}else pending='reset'}
+render()};
+app.oninput=e=>{if(e.target.id=='q'){q=e.target.value;$('#cl').innerHTML=clientList()}};
+app.onsubmit=async e=>{e.preventDefault();const f=e.target,x=Object.fromEntries(new FormData(f));
+if(f.getAttribute('id')=='auth'){const up=e.submitter?.value=='up',mail=x.email.trim().toLowerCase(),users=load('br:users',{});
+if(up&&users[mail])return alertBox('Ce compte existe déjà : connectez-vous.');if(!up&&!users[mail])return alertBox('Compte introuvable sur cet appareil.');
+alertBox('Vérification…');try{const salt=up?String(crypto.getRandomValues(new Uint32Array(2))):users[mail].salt,h=await hash(x.pw,salt);
+if(up){users[mail]={salt,h,start:today()};if(!save('br:users',users))return}else if(h!=users[mail].h)return alertBox('Mot de passe incorrect.');
+if(!users[mail].start){users[mail].start=today();save('br:users',users)}trial=Math.max(0,14-Math.round((new Date(today())-new Date(users[mail].start))/864e5));user=mail;D=load('br:data:'+mail,null)||demo();persist();view='accueil';render()}catch(err){alertBox('Connexion impossible dans ce navigateur.')}return}
+if(f.getAttribute('id')=='rdv'){const start=t=>+t.slice(0,2)*60+ +t.slice(3),s=start(x.time);
+if(D.rdv.some(r=>r.id!=edit&&r.st!='annulé'&&r.date==x.date&&s<start(r.time)+r.d&&start(r.time)<s+ +x.d))return alertBox('Ce créneau est déjà pris.');
+let c=D.clients.find(c=>c.t.replace(/\s/g,'')==x.t.replace(/\s/g,''));if(c)c.n=x.n;else D.clients.push(c={id:'c'+Date.now(),n:x.n,t:x.t});
+const r={c:c.id,date:x.date,time:x.time,s:x.s,d:+x.d,p:+x.p};if(edit)Object.assign(D.rdv.find(r=>r.id==edit),r);else D.rdv.push({...r,id:'r'+Date.now(),st:'attente'});edit=null;cur=x.date;mode='jour'}
+if(f.getAttribute('id')=='shop'){const s=x.s.split('\n').filter(l=>l.trim()).map(l=>{const[n,p,d]=l.split(';').map(z=>z.trim());return{n,p:+p,d:+d}});if(!s.length||s.some(z=>!z.n||!(z.p>=0)||!(z.d>0)))return alertBox('Vérifiez les services : nom ; prix ; durée.');D.shop={n:x.n,h:x.h,c:x.c};D.services=s}
+if(persist())render()};
+app.addEventListener('change',e=>{if(e.target.name=='s'&&e.target.tagName=='SELECT'){const s=D.services.find(s=>s.n==e.target.value),f=e.target.form;f.d.value=s.d;f.p.value=s.p}});
+landing();
+</script>
+</body>
+</html>
